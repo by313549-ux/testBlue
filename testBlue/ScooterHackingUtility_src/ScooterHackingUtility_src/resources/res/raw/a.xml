@@ -1,0 +1,45 @@
+<changelog>
+    <release versionCode="54" versionName="Version 2.0.4" date="2022-27-04">
+        <new>Downgrade flow for F-series</new>
+        <new>Detect restricted Xiaomi BLE</new>
+        <new>Added new controls for SHFW v0.2.3:</new>
+        <info>BMS and BLE spoofing switches (System Settings)</info>
+        <info>Option to switch off motor with zero input (System Settings)</info>
+    </release>
+    <release versionCode="53" versionName="Version 2.0.3" date="2022-28-03">
+        <new>Downgrade flow for E-series DRV273 and Max DRV170</new>
+        <new>Out-of-box activation flow</new>
+        <bugfix>App now displays correct RSSI</bugfix>
+    </release>
+    <release versionCode="52" versionName="Version 2.0.2" date="2022-03-03">
+        <new>Added new controls for SHFW v0.2.2</new>
+        <improvement>Faster BLE scan discovery</improvement>
+        <bugfix>Fixed an issue where BLE scanning did not work after app being in standby</bugfix>
+        <bugfix>App does not crash anymore when trying to pair with scooter</bugfix>
+        <bugfix>Fixed Xiaomi pairing issue on some devices</bugfix>
+        <bugfix>Fixed SHFW changelog display</bugfix>
+    </release>
+    <release versionCode="51" versionName="Version 2.0.1" date="2022-30-01">
+        <new>Added app profile automation for SHFW</new>
+        <new>Added changelog for loaded SHFW file</new>
+        <improvement>Legacy CFW builder now follows app's dark/light mode directive</improvement>
+        <bugfix>Legacy CFW builder will now validate ZIP files and show input related errors, if any</bugfix>
+        <bugfix>Fixed some profile triggers issue for SHFW</bugfix>
+    </release>
+    <release versionCode="50" versionName="Version 2.0" date="2022-26-01">
+        <info>Welcome to the new and improved ScooterHacking Utility! The app was mostly re-done from scratch, so we'll quickly summarize what's new.</info>
+        <improvement>User experience focused, more consistent material design and tab-based layout</improvement>
+        <improvement>Reliable, truly synchronous scooter communication</improvement>
+        <improvement>Updated built-in legacy CFW for all models</improvement>
+        <improvement>Optimized flashing routines</improvement>
+        <new>Added support for new Xiaomi crypto - you should be able to connect regardless of BLE version</new>
+        <new>Added support for Mi Scooter 3</new>
+        <new>Added app self-updater (if downloaded from APK)</new>
+        <new>Added app support for SHFW v0.2.0</new>
+        <new>SHFW is now fully supported on Xiaomi vehicles</new>
+        <new>Added detection of restricted Ninebot firmware and auto-downgrade flow</new>
+        <new>Added in-app info bubbles</new>
+        <bugfix>Tons of bug fixes, can't list them all here</bugfix>
+        <info>And more things here and there for you to discover. Hope you will enjoy it!</info>
+    </release>
+</changelog>

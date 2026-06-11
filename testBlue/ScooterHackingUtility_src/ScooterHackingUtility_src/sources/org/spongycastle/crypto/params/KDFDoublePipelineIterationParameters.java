@@ -1,0 +1,57 @@
+package org.spongycastle.crypto.params;
+
+import org.spongycastle.crypto.DerivationParameters;
+import v6.a;
+
+/* loaded from: classes.dex */
+public final class KDFDoublePipelineIterationParameters implements DerivationParameters {
+    private static final int UNUSED_R = 32;
+    private final byte[] fixedInputData;
+    private final byte[] ki;
+
+    /* renamed from: r  reason: collision with root package name */
+    private final int f9276r;
+    private final boolean useCounter;
+
+    private KDFDoublePipelineIterationParameters(byte[] bArr, byte[] bArr2, int i8, boolean z7) {
+        if (bArr != null) {
+            this.ki = a.e(bArr);
+            if (bArr2 == null) {
+                this.fixedInputData = new byte[0];
+            } else {
+                this.fixedInputData = a.e(bArr2);
+            }
+            if (i8 == 8 || i8 == 16 || i8 == 24 || i8 == 32) {
+                this.f9276r = i8;
+                this.useCounter = z7;
+                return;
+            }
+            throw new IllegalArgumentException("Length of counter should be 8, 16, 24 or 32");
+        }
+        throw new IllegalArgumentException("A KDF requires Ki (a seed) as input");
+    }
+
+    public static KDFDoublePipelineIterationParameters createWithCounter(byte[] bArr, byte[] bArr2, int i8) {
+        return new KDFDoublePipelineIterationParameters(bArr, bArr2, i8, true);
+    }
+
+    public static KDFDoublePipelineIterationParameters createWithoutCounter(byte[] bArr, byte[] bArr2) {
+        return new KDFDoublePipelineIterationParameters(bArr, bArr2, 32, false);
+    }
+
+    public byte[] getFixedInputData() {
+        return a.e(this.fixedInputData);
+    }
+
+    public byte[] getKI() {
+        return this.ki;
+    }
+
+    public int getR() {
+        return this.f9276r;
+    }
+
+    public boolean useCounter() {
+        return this.useCounter;
+    }
+}

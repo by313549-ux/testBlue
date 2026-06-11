@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="backgroundConfigurationDialog">#1a4c4c4c</color>
+    <color name="backgroundConfiguratorCard">#4c4c4c</color>
+    <color name="backgroundFill">#4c4c4c</color>
+    <color name="backgroundFillReversed">#4c4c4c</color>
+    <color name="backgroundFillwithButtons">#4c4c4c</color>
+    <color name="textColorHigh">#fff</color>
+    <color name="textColorHighReversed">#000</color>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:orientation="vertical" android:padding="16dp" android:layout_width="match_parent" android:layout_height="match_parent" android:foreground="?attr/selectableItemBackground">
+    <TextView android:id="@+id/d_res_0x7f0a01ea" android:layout_width="match_parent" android:layout_height="wrap_content" style="@style/AttributionName"/>
+    <TextView android:id="@+id/a_res_0x7f0a00cf" android:layout_width="match_parent" android:layout_height="wrap_content" style="@style/AttributionCopyright"/>
+    <com.google.android.flexbox.FlexboxLayout android:id="@+id/c_res_0x7f0a0190" android:layout_width="match_parent" android:layout_height="wrap_content" app:alignContent="5" app:alignItems="4" app:dividerDrawableHorizontal="@drawable/license_divider_horizontal" app:dividerDrawableVertical="@drawable/license_divider_vertical" app:flexWrap="1" app:showDividerHorizontal="0x2" app:showDividerVertical="0x2"/>
+</LinearLayout>

@@ -197,43 +197,20 @@
 				return true
 			},
 			configureBleClient() {
-				const state = getBleState()
-				let writeChar = this.selectedCharacteristic
+				// 🟢 唯一真理：所有通信强制锁定在原生 Nordic UART 通道上
+				let writeChar = (this.writeCharacteristics || []).find((item) => {
+					return this.normalizeUuid(item.characteristicId) === this.normalizeUuid(UART_TX_CHARACTERISTIC_ID)
+				})
+				
+				let notifyChar = (this.notifyCharacteristics || []).find((item) => {
+					return this.normalizeUuid(item.characteristicId) === this.normalizeUuid(UART_RX_CHARACTERISTIC_ID)
+				})
 
-				if (!state.isHighVersion) {
-					const nordicWrite = (this.writeCharacteristics || []).find((item) => {
-						return this.normalizeUuid(item.characteristicId) === this.normalizeUuid(UART_TX_CHARACTERISTIC_ID)
-					})
-					if (nordicWrite) writeChar = nordicWrite
-				}
+				if (!writeChar && this.writeCharacteristics.length > 0) writeChar = this.writeCharacteristics[0]
+				if (!notifyChar && this.notifyCharacteristics.length > 0) notifyChar = this.notifyCharacteristics[0]
 
-				let chosenNotifyId = ''
-				const isCryptoEnv = state.isHighVersion || this.bleMode === 'crypto'
-
-				if (this.notifyCharacteristics && this.notifyCharacteristics.length > 0) {
-					const xiaomiNotify19 = this.notifyCharacteristics.find(item => this.normalizeUuid(item.characteristicId) === '0000001900001000800000805F9B34FB')
-					const xiaomiNotify10 = this.notifyCharacteristics.find(item => this.normalizeUuid(item.characteristicId) === '0000001000001000800000805F9B34FB')
-					const hasNordicNotify = this.notifyCharacteristics.find(item => this.normalizeUuid(item.characteristicId) === this.normalizeUuid(UART_RX_CHARACTERISTIC_ID))
-
-					if (isCryptoEnv) {
-						if (xiaomiNotify19) {
-							chosenNotifyId = xiaomiNotify19.characteristicId
-						} else if (xiaomiNotify10) {
-							chosenNotifyId = xiaomiNotify10.characteristicId
-						} else {
-							const backupNotify = this.notifyCharacteristics.find(item => this.normalizeUuid(item.characteristicId) !== this.normalizeUuid(UART_RX_CHARACTERISTIC_ID))
-							chosenNotifyId = backupNotify ? backupNotify.characteristicId : this.notifyCharacteristics[0].characteristicId
-						}
-					} else {
-						if (hasNordicNotify) {
-							chosenNotifyId = hasNordicNotify.characteristicId
-						} else {
-							chosenNotifyId = this.notifyCharacteristics[0].characteristicId
-						}
-					}
-				} else {
-					chosenNotifyId = UART_RX_CHARACTERISTIC_ID
-				}
+				const chosenNotifyId = notifyChar ? notifyChar.characteristicId : UART_RX_CHARACTERISTIC_ID
+				const chosenNotifyServiceId = notifyChar ? notifyChar.serviceId : UART_SERVICE_ID
 
 				bleClient.bindSession({
 					deviceId: this.deviceId,
@@ -242,14 +219,16 @@
 					serviceId: writeChar ? writeChar.serviceId : UART_SERVICE_ID,
 					writeId: writeChar ? writeChar.characteristicId : UART_TX_CHARACTERISTIC_ID,
 					notifyId: chosenNotifyId,
+					notifyServiceId: chosenNotifyServiceId,
 					writeType: writeChar ? writeChar.writeType : 'write'
 				})
 				
-				const clientState = getBleState()
-				clientState.notifyId = chosenNotifyId
+				const state = getBleState()
+				state.notifyId = chosenNotifyId
+				state.notifyServiceId = chosenNotifyServiceId
 				if (writeChar) {
-					clientState.serviceId = writeChar.serviceId
-					clientState.writeId = writeChar.characteristicId
+					state.serviceId = writeChar.serviceId
+					state.writeId = writeChar.characteristicId
 				}
 
 				bleClient.logger = (message) => this.log(message)
@@ -368,8 +347,6 @@
 				await this.sleep(800)
 				this.status = '发现服务和特征...'
 				await this.discoverCharacteristics()
-
-				this.configureBleClient()
 
 				if (this.notifyCharacteristics.length > 0) {
 					this.status = '订阅通知...'
@@ -541,19 +518,11 @@
 				this.notifyCharacteristics = notifiable
 				
 				let targetCharacteristic = writable.find((item) => {
-					return this.normalizeUuid(item.serviceId) === this.normalizeUuid(this.targetServiceId) &&
-						this.normalizeUuid(item.characteristicId) === this.normalizeUuid(this.targetCharacteristicId)
+					return this.normalizeUuid(item.characteristicId) === this.normalizeUuid(UART_TX_CHARACTERISTIC_ID)
 				})
 				
-				if (!targetCharacteristic) {
-					this.log('未找到 FE95 写入通道，正在寻找 Nordic 6e40 通道...')
-					targetCharacteristic = writable.find((item) => {
-						return this.normalizeUuid(item.characteristicId) === this.normalizeUuid(UART_TX_CHARACTERISTIC_ID)
-					})
-				}
-				
 				if (!targetCharacteristic && writable.length > 0) {
-					this.log('警告：未找到目标写入特征，回退到第一个可写特征')
+					this.log('警告：未找到原生 Nordic UART 写入特征，回退到第一个可写特征')
 					targetCharacteristic = writable[0]
 				}
 
@@ -808,7 +777,6 @@
 				})
 			},
 			async sendSettingCommands(commands) {
-				// 🛠️ 修复：高版本发送具体指令时，必须在 switch 之前同步好加密环境，防止其误切写入通道
 				this.switchCharacteristicToNordic()
 				for (const item of commands) {
 					const command = typeof item === 'string' ? { hex: item } : item
@@ -955,33 +923,16 @@
 				return packet.map(v => v.toString(16).padStart(2, '0').toUpperCase()).join(' ')
 			},
 			switchCharacteristicToNordic() {
-				const state = getBleState()
-				if (state.isHighVersion || this.bleMode === 'crypto') {
-					this.configureBleClient()
-					return
-				}
-				
-				this.targetServiceId = UART_SERVICE_ID
-				this.targetCharacteristicId = UART_TX_CHARACTERISTIC_ID
-				let found = false
-				if (this.writeCharacteristics && this.writeCharacteristics.length) {
-					const targetChar = this.writeCharacteristics.find(c => this.normalizeUuid(c.characteristicId) === this.normalizeUuid(UART_TX_CHARACTERISTIC_ID))
-					if (targetChar) {
-						this.selectedCharacteristic = targetChar
-						this.configureBleClient()
-					}
-				}
+				// 什么也不做，保持连接时的绑定通道
 			},
 			async quickPowerOn() {
 				this.isLocked = true;
-				this.switchCharacteristicToNordic()
 				this.writeHex = this.buildCommandHex(0x02, 0x70, [0x01])
 				this.log(`[锁车] 发送锁车包: ${this.writeHex}`)
 				await this.sendWriteCommand({ cancelSync: false, toast: false, throwOnError: true })
 			},
 			async quickPowerOff() {
 				this.isLocked = false;
-				this.switchCharacteristicToNordic()
 				this.writeHex = this.buildCommandHex(0x02, 0x71, [0x01])
 				this.log(`[解锁] 发送解锁包: ${this.writeHex}`)
 				await this.sendWriteCommand({ cancelSync: false, toast: false, throwOnError: true })

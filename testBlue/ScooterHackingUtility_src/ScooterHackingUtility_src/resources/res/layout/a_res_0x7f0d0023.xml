@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:orientation="vertical" android:layout_width="match_parent" android:layout_height="match_parent">
+    <androidx.appcompat.widget.Toolbar android:id="@+id/d_res_0x7f0a02f1" android:background="?attr/m_res_0x7f0400f2" android:layout_width="match_parent" android:layout_height="?attr/b_res_0x7f040005" android:elevation="4dp"/>
+    <ProgressBar android:id="@+id/b_res_0x7f0a021f" android:padding="8dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:indeterminate="true" style="?android:attr/progressBarStyleHorizontal"/>
+    <androidx.recyclerview.widget.RecyclerView android:id="@+id/c_res_0x7f0a0244" android:padding="8dp" android:scrollbars="vertical" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"/>
+    <Button android:layout_gravity="center_horizontal" android:id="@+id/a_res_0x7f0a008c" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/d_res_0x7f120043" style="@style/Widget.MaterialComponents.Button.OutlinedButton"/>
+</LinearLayout>

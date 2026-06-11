@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <group android:id="@+id/menu_actions">
+        <item android:id="@+id/action_cfw_manager" android:title="@string/menu_actions_cfw_manager"/>
+        <item android:id="@+id/action_debug_mode" android:visible="false" android:title="@string/menu_actions_debug_mode"/>
+        <item android:id="@+id/action_changelog" android:title="@string/menu_actions_changelog"/>
+    </group>
+    <group android:id="@+id/menu_device_actions">
+        <item android:id="@+id/action_autoconnect" android:title="@string/menu_actions_autoconnect" android:checkable="true"/>
+        <item android:id="@+id/filter_nearby" android:title="@string/menu_filter_nearby" android:checkable="true"/>
+    </group>
+</menu>

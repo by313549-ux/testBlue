@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.coordinatorlayout.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent">
+    <com.google.android.material.appbar.AppBarLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+        <androidx.appcompat.widget.Toolbar android:id="@+id/toolbar_builder" android:background="?attr/m_res_0x7f0400f2" android:layout_width="match_parent" android:layout_height="?attr/b_res_0x7f040005"/>
+    </com.google.android.material.appbar.AppBarLayout>
+    <LinearLayout android:orientation="vertical" android:layout_width="match_parent" android:layout_height="match_parent" android:layout_marginTop="?attr/b_res_0x7f040005">
+        <TextView android:textAppearance="@style/TextAppearance.MaterialComponents.Headline6" android:textColor="?attr/m_res_0x7f0400f2" android:id="@+id/params_activity_header" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="5dp" android:text="@string/fw_parameters" android:layout_marginStart="20dp"/>
+        <TextView android:textAppearance="@style/TextAppearance.MaterialComponents.Subtitle1" android:textSize="16sp" android:id="@+id/fw_params_title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="20dp"/>
+        <ListView android:id="@+id/paramsListView" android:layout_width="match_parent" android:layout_height="620dp" android:layout_marginTop="10dp"/>
+        <com.google.android.material.button.MaterialButton android:textSize="14sp" android:textColor="@color/textColorHigh" android:layout_gravity="center_horizontal" android:id="@+id/params_viewer_button" android:layout_width="250dp" android:layout_height="wrap_content" android:layout_marginTop="25dp" android:text="@string/dismissButton" style="?attr/materialButtonOutlinedStyle"/>
+    </LinearLayout>
+</androidx.coordinatorlayout.widget.CoordinatorLayout>
