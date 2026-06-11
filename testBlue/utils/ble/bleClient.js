@@ -155,7 +155,8 @@ export class BleClient {
   }
 
   async sendPacket(legacy55aaPacket, options = {}) {
-    if (this.state.isHighVersion && this.state.cryptoMode === 'ninebotCrypto' && !this.state.cryptoPaired) {
+    const isCryptoNow = this.state.isHighVersion || this.state.cryptoMode === 'ninebotCrypto'
+    if (isCryptoNow && !this.state.cryptoPaired) {
       throw new Error('NinebotCrypto not paired')
     }
     const waitForAck = options.waitForAck !== false
@@ -193,14 +194,18 @@ export class BleClient {
     try {
       await sleep(800)
       this.log('Ninebot crypto pair step1')
-      await this.sendAppFrame(this.crypto.buildPairStep1(), { waitForAck: true, timeoutMs: 1800, label: 'pair step1', chunkSize: 20 })
+      // 🛠️ 关键拦截修复：显式告知这是配对握手阶段，禁止底层自动加封套
+      await this.sendAppFrame(this.crypto.buildPairStep1(), { waitForAck: true, timeoutMs: 1800, label: 'pair step1', isPairingMessage: true })
+      
       this.log('Ninebot crypto pair step2')
-      await this.sendAppFrame(this.crypto.buildPairStep2(), { waitForAck: true, timeoutMs: 1800, label: 'pair step2', chunkSize: 20 })
-      this.log('Ninebot crypto pair step3')
+      await this.sendAppFrame(this.crypto.buildPairStep2(), { waitForAck: true, timeoutMs: 1800, label: 'pair step2', isPairingMessage: true })
+      
+      this.log('Ninebot crypto pair step3 -> 开始等待仪表按键确认')
       await this.sendPairStep3WithConfirmWindow()
+      
       this.state.cryptoMode = oldMode || 'ninebotCrypto'
       this.state.cryptoPaired = true
-      this.log('Ninebot crypto pair done')
+      this.log('Ninebot crypto pair 成功完成加密配对')
     } catch (err) {
       this.crypto.reset(this.state.deviceName)
       this.state.cryptoMode = oldMode || 'ninebotCrypto'
@@ -210,19 +215,19 @@ export class BleClient {
   }
 
   async sendPairStep3WithConfirmWindow() {
-    const attempts = 18
+    const attempts = 20 
     let lastError = null
-    this.log('1.2.x first pairing may require pressing the dashboard power button once')
 
     for (let attempt = 1; attempt <= attempts; attempt += 1) {
       try {
+        // 🛠️ 关键拦截修复：同理，赋予 isPairingMessage 保护开关
         await this.sendAppFrame(this.crypto.buildPairStep3(), {
           waitForAck: true,
-          timeoutMs: attempt === 1 ? 1800 : 1200,
+          timeoutMs: 1200,
           label: attempt === 1 ? 'pair step3' : '',
-          chunkSize: 20
+          isPairingMessage: true
         })
-        return
+        return 
       } catch (err) {
         lastError = err
         const message = err && (err.errMsg || err.message) ? (err.errMsg || err.message) : String(err || '')
@@ -230,35 +235,47 @@ export class BleClient {
           throw err
         }
         if (attempt === 1) {
-          this.log('pair step3 waiting for dashboard confirmation; press the power button/headlight once')
-        } else if (attempt % 4 === 0) {
-          this.log(`pair step3 still waiting for confirmation (${attempt}/${attempts})`)
+          this.log('🚨 提示：1.2.x/1.2.5 固件安全策略！请现在快速按一下滑板车仪表盘上的【电源键】进行绑定！')
+        } else if (attempt % 3 === 0) {
+          this.log(`[配对轮询] 正在等待车主按下仪表盘电源键物理确认 (${attempt}/${attempts})...`)
         }
-        await sleep(500)
+        await sleep(600)
       }
     }
-
-    throw new Error(`BLE response timeout during pair step3; press dashboard power button once and retry (${lastError && lastError.message ? lastError.message : 'no response'})`)
+    throw new Error(`配对物理确认超时：未在规定时间内按下仪表盘按键。`)
   }
 
   async sendAppFrame(appFrame, options = {}) {
-    const outgoing = this.encodeAppFrame(appFrame)
-    if (options.label) {
-      this.log(`${options.label} tx=${bytesToHex(outgoing)}`)
+      // 🛠️ 彻底修复：无论是否是配对阶段，都要确保报文完整性。
+      // 如果是配对包，它本身已经是 legacy55aa 格式，需要调用 encodeOutgoing 进行统一封装；
+      // 如果是业务包，则通过 encodeAppFrame 封装。
+      
+      let outgoing;
+      if (options.isPairingMessage) {
+          // 配对包直接转换格式即可，不要进行 crypto.encrypt 二次加密
+          outgoing = toUint8Array(appFrame); 
+      } else {
+          outgoing = this.encodeAppFrame(appFrame);
+      }
+  
+      if (options.label) {
+        this.log(`${options.label} tx=${bytesToHex(outgoing)}`)
+      }
+      
+      const pendingBefore = this.pending.length
+      const waiter = options.waitForAck ? this.waitForAnyPacket(options.timeoutMs || this.ackTimeoutMs) : null
+      try {
+        await this.writeChunks(outgoing, this.getSendChunkSize(options))
+      } catch (err) {
+        this.pending = this.pending.slice(0, pendingBefore)
+        throw err
+      }
+      return waiter ? await waiter : null
     }
-    const pendingBefore = this.pending.length
-    const waiter = options.waitForAck ? this.waitForAnyPacket(options.timeoutMs || this.ackTimeoutMs) : null
-    try {
-      await this.writeChunks(outgoing, this.getSendChunkSize(options))
-    } catch (err) {
-      this.pending = this.pending.slice(0, pendingBefore)
-      throw err
-    }
-    return waiter ? await waiter : null
-  }
 
   encodeOutgoing(legacy55aaPacket) {
-    if (!this.state.isHighVersion || this.state.cryptoMode === 'plain') {
+    const isCryptoNow = this.state.isHighVersion || this.state.cryptoMode === 'ninebotCrypto'
+    if (!isCryptoNow) {
       return toUint8Array(legacy55aaPacket)
     }
     const appFrame = legacy55aaToAppFrame(legacy55aaPacket)
@@ -266,7 +283,8 @@ export class BleClient {
   }
 
   encodeAppFrame(appFrame) {
-    if (!this.state.isHighVersion && this.state.cryptoMode !== 'ninebotCrypto') {
+    const isCryptoNow = this.state.isHighVersion || this.state.cryptoMode === 'ninebotCrypto'
+    if (!isCryptoNow) {
       return toUint8Array(appFrame)
     }
     const envelope = buildNinebotCryptoEnvelope(appFrame)
@@ -275,7 +293,6 @@ export class BleClient {
 
   getSendChunkSize(options = {}) {
     if (options.chunkSize) return options.chunkSize
-    if (this.state.isHighVersion && this.state.cryptoMode === 'ninebotCrypto') return 20
     return this.chunkSize
   }
 
@@ -287,8 +304,9 @@ export class BleClient {
   }
 
   processRxBuffer() {
-    const expectedHeader = this.state.isHighVersion ? [0x5a, 0xa5] : [0x55, 0xaa]
-    const extraLength = this.state.isHighVersion ? 13 : 6
+    const isCryptoNow = this.state.isHighVersion || this.state.cryptoMode === 'ninebotCrypto'
+    const expectedHeader = isCryptoNow ? [0x5a, 0xa5] : [0x55, 0xaa]
+    const extraLength = isCryptoNow ? 13 : 6
 
     while (this.rxBuffer.length >= 3) {
       let start = -1
@@ -299,8 +317,23 @@ export class BleClient {
         }
       }
       if (start < 0) {
-        this.rxBuffer = []
-        return
+        // 🛠️ 健壮度补丁：如果在高版本解密期偶发收到车辆吐出的原始 55 AA 状态包，也允许向前搜查防止死锁
+        let foundAlt = false
+        const altHeader = isCryptoNow ? [0x55, 0xaa] : [0x5a, 0xa5]
+        for (let j = 0; j < this.rxBuffer.length - 1; j++) {
+          if (this.rxBuffer[j] === altHeader[0] && this.rxBuffer[j + 1] === altHeader[1]) {
+            start = j
+            expectedHeader[0] = altHeader[0]
+            expectedHeader[1] = altHeader[1]
+            extraLength = isCryptoNow ? 6 : 13
+            foundAlt = true
+            break
+          }
+        }
+        if (!foundAlt) {
+          this.rxBuffer = []
+          return
+        }
       }
       if (start > 0) this.rxBuffer.splice(0, start)
       if (this.rxBuffer.length < 3) return
@@ -320,7 +353,12 @@ export class BleClient {
   }
 
   decodeIncoming(packet) {
-    if (!this.state.isHighVersion || this.state.cryptoMode === 'plain') {
+    // 🛠️ 动态解析判定：根据吐出来的报文头动态自适应是否需要送去 crypto 模块解密
+    if (packet[0] === 0x55 && packet[1] === 0xaa) {
+      return parseLegacy55aa(packet).raw
+    }
+    const isCryptoNow = this.state.isHighVersion || this.state.cryptoMode === 'ninebotCrypto'
+    if (!isCryptoNow) {
       return parseLegacy55aa(packet).raw
     }
     const envelope = this.crypto.decrypt(packet)

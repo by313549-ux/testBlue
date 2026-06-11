@@ -4,7 +4,7 @@
 			<text class="section-title">BLE Mode</text>
 			<text class="tip">Current: {{ bleModeStatus }}</text>
 			<view class="mode-row">
-				<!-- <button class="mode-btn" :class="{ active: bleMode === 'auto' }" :disabled="busy || commandBusy" @click="setBleMode('auto')">AUTO</button> -->
+				<button class="mode-btn" :class="{ active: bleMode === 'auto' }" :disabled="busy || commandBusy" @click="setBleMode('auto')">AUTO</button>
 				<button class="mode-btn" :class="{ active: bleMode === 'plain' }" :disabled="busy || commandBusy" @click="setBleMode('plain')">PLAIN</button>
 				<button class="mode-btn" :class="{ active: bleMode === 'crypto' }" :disabled="busy || commandBusy" @click="setBleMode('crypto')">CRYPTO</button>
 			</view>
@@ -73,28 +73,28 @@
 	import { bleClient, buildLegacy55aa, bytesToHex, getBleState } from '../../utils/ble'
 
 	const DEFAULT_MAC = 'DA:B7:10:B8:F9:DE'
-	const TARGET_SERVICE_ID = '0000FE95-0000-1000-8000-00805F9B34FB' // Xiaomi FE95 service
-	const TARGET_CHARACTERISTIC_ID = '00000019-0000-1000-8000-00805F9B34FB' // Xiaomi auth/write characteristic
-	// Captured test values
+	const TARGET_SERVICE_ID = '0000FE95-0000-1000-8000-00805F9B34FB'
+	const TARGET_CHARACTERISTIC_ID = '00000019-0000-1000-8000-00805F9B34FB'
+	
 	const LOCK_VALUE_OLD = '55 ab 04 8e 00 03 67 95 78 11 2b c3 60 01 6d 97 8a 15 f3 fa'
 	const TEST_VALUE_1 = '55 ab 03 a8 00 9a cb f2 79 d4 78 f4 f0 59 ee 16 41 b6 f7'
 	const TEST_VALUE_2 = '55 ab 04 a9 00 38 bc 3a e8 49 7f cd 1c 5f 0d d1 30 80 9e f9'
 	const TEST_VALUE_NEW = '55 ab 03 b0 00 d1 05 1f 53 47 65 21 0e 87 97 fe d4 39 fa'
 	const TEST_VALUE_XIAOMI = '02 00 4f 91 04 4c 14 0c ee 3f 7f 7d 71 07 f2 62'
 
-	// Ninebot / M365 (DownG) Bluetooth UART Service Data
 	const UART_SERVICE_ID = '6e400001-b5a3-f393-e0a9-e50e24dcca9e'
-	const UART_TX_CHARACTERISTIC_ID = '6e400002-b5a3-f393-e0a9-e50e24dcca9e' // Nordic UART TX/write
+	const UART_TX_CHARACTERISTIC_ID = '6e400002-b5a3-f393-e0a9-e50e24dcca9e'
+	const UART_RX_CHARACTERISTIC_ID = '6e400003-b5a3-f393-e0a9-e50e24dcca9e'
 
 	export default {
 		data() {
 			return {
-				isLocked: false, // lock state
-				cruiseControl: false, // cruise control
-				tailLight: false, // always active tail light
-				directPowerControl: false, // direct power control
-				showSpeedAsMph: false, // speed unit flag
-				kersLevel: 0, // KERS level: 0=weak, 1=medium, 2=strong
+				isLocked: false,
+				cruiseControl: false,
+				tailLight: false,
+				directPowerControl: false,
+				showSpeedAsMph: false,
+				kersLevel: 0,
 				macAddress: DEFAULT_MAC,
 				targetServiceId: TARGET_SERVICE_ID,
 				targetCharacteristicId: TARGET_CHARACTERISTIC_ID,
@@ -119,7 +119,7 @@
 				syncedStateAttrs: null,
 				pendingStateAttrs: {},
 				stateSyncSeq: 0,
-				syncTimer: null // delayed state sync timer
+				syncTimer: null
 			}
 		},
 		computed: {
@@ -197,19 +197,61 @@
 				return true
 			},
 			configureBleClient() {
-				const nordicWrite = (this.writeCharacteristics || []).find((item) => {
-					return this.normalizeUuid(item.characteristicId) === this.normalizeUuid(UART_TX_CHARACTERISTIC_ID)
-				})
-				const writeChar = nordicWrite || this.selectedCharacteristic
+				const state = getBleState()
+				let writeChar = this.selectedCharacteristic
+
+				if (!state.isHighVersion) {
+					const nordicWrite = (this.writeCharacteristics || []).find((item) => {
+						return this.normalizeUuid(item.characteristicId) === this.normalizeUuid(UART_TX_CHARACTERISTIC_ID)
+					})
+					if (nordicWrite) writeChar = nordicWrite
+				}
+
+				let chosenNotifyId = ''
+				const isCryptoEnv = state.isHighVersion || this.bleMode === 'crypto'
+
+				if (this.notifyCharacteristics && this.notifyCharacteristics.length > 0) {
+					const xiaomiNotify19 = this.notifyCharacteristics.find(item => this.normalizeUuid(item.characteristicId) === '0000001900001000800000805F9B34FB')
+					const xiaomiNotify10 = this.notifyCharacteristics.find(item => this.normalizeUuid(item.characteristicId) === '0000001000001000800000805F9B34FB')
+					const hasNordicNotify = this.notifyCharacteristics.find(item => this.normalizeUuid(item.characteristicId) === this.normalizeUuid(UART_RX_CHARACTERISTIC_ID))
+
+					if (isCryptoEnv) {
+						if (xiaomiNotify19) {
+							chosenNotifyId = xiaomiNotify19.characteristicId
+						} else if (xiaomiNotify10) {
+							chosenNotifyId = xiaomiNotify10.characteristicId
+						} else {
+							const backupNotify = this.notifyCharacteristics.find(item => this.normalizeUuid(item.characteristicId) !== this.normalizeUuid(UART_RX_CHARACTERISTIC_ID))
+							chosenNotifyId = backupNotify ? backupNotify.characteristicId : this.notifyCharacteristics[0].characteristicId
+						}
+					} else {
+						if (hasNordicNotify) {
+							chosenNotifyId = hasNordicNotify.characteristicId
+						} else {
+							chosenNotifyId = this.notifyCharacteristics[0].characteristicId
+						}
+					}
+				} else {
+					chosenNotifyId = UART_RX_CHARACTERISTIC_ID
+				}
+
 				bleClient.bindSession({
 					deviceId: this.deviceId,
 					macAddress: this.macAddress,
 					deviceName: this.deviceName,
 					serviceId: writeChar ? writeChar.serviceId : UART_SERVICE_ID,
 					writeId: writeChar ? writeChar.characteristicId : UART_TX_CHARACTERISTIC_ID,
-					notifyId: '6e400003-b5a3-f393-e0a9-e50e24dcca9e',
+					notifyId: chosenNotifyId,
 					writeType: writeChar ? writeChar.writeType : 'write'
 				})
+				
+				const clientState = getBleState()
+				clientState.notifyId = chosenNotifyId
+				if (writeChar) {
+					clientState.serviceId = writeChar.serviceId
+					clientState.writeId = writeChar.characteristicId
+				}
+
 				bleClient.logger = (message) => this.log(message)
 				bleClient.onPacket = (packet) => {
 					this.parseReceivedData(bytesToHex(packet))
@@ -259,15 +301,13 @@
 			},
 			buildBleRouteQuery() {
 				const state = getBleState()
-				const writeChar = (this.writeCharacteristics || []).find((item) => {
-					return this.normalizeUuid(item.characteristicId) === this.normalizeUuid(UART_TX_CHARACTERISTIC_ID)
-				}) || this.selectedCharacteristic || {}
+				const writeChar = this.selectedCharacteristic || {}
 				const params = {
 					deviceId: this.deviceId,
 					deviceName: this.deviceName,
 					serviceId: writeChar.serviceId || state.serviceId || UART_SERVICE_ID,
 					writeId: writeChar.characteristicId || state.writeId || UART_TX_CHARACTERISTIC_ID,
-					notifyId: state.notifyId || '6e400003-b5a3-f393-e0a9-e50e24dcca9e',
+					notifyId: state.notifyId || UART_RX_CHARACTERISTIC_ID,
 					writeType: writeChar.writeType || state.writeType || 'write',
 					bleMode: this.bleMode || state.manualMode || 'auto',
 					chunkSize: bleClient.chunkSize || 20
@@ -309,27 +349,27 @@
 				this.status = '连接设备...'
 				await this.callUni('createBLEConnection', { deviceId: this.deviceId, timeout: 10000 })
         
-        // Try to negotiate a larger MTU on Android.
-        if (uni.getSystemInfoSync().platform !== 'ios') {
-            try {
-                const mtuRes = await this.callUni('setBLEMTU', { deviceId: this.deviceId, mtu: 250 })
-                const mtu = mtuRes && mtuRes.mtu ? mtuRes.mtu : 250
-                bleClient.setChunkSize(mtu - 3)
-                this.log('MTU negotiated');
-            } catch (e) {
-                bleClient.setChunkSize(20)
-                this.logError('MTU negotiation failed', e);
-            }
-        } else {
-            bleClient.setChunkSize(20)
-        }
+				if (uni.getSystemInfoSync().platform !== 'ios') {
+					try {
+						const mtuRes = await this.callUni('setBLEMTU', { deviceId: this.deviceId, mtu: 250 })
+						const mtu = mtuRes && mtuRes.mtu ? mtuRes.mtu : 250
+						bleClient.setChunkSize(mtu - 3)
+						this.log('MTU negotiated');
+					} catch (e) {
+						bleClient.setChunkSize(20)
+						this.logError('MTU negotiation failed', e);
+					}
+				} else {
+					bleClient.setChunkSize(20)
+				}
 				this.connected = true
 				this.log('设备已连接')
 
-				// Android service discovery is more stable after a short delay.
 				await this.sleep(800)
 				this.status = '发现服务和特征...'
 				await this.discoverCharacteristics()
+
+				this.configureBleClient()
 
 				if (this.notifyCharacteristics.length > 0) {
 					this.status = '订阅通知...'
@@ -341,12 +381,9 @@
 				} else {
 				    this.status = '已就绪，可以发送'
 				    this.log(`默认写入特征：${this.selectedCharacteristic.label}`)
-					
-					// 连接就绪后尽快同步一次，高版本 BLE 已在 ensureReadyForCommand 中兜底配对。
 					this.scheduleStateSync(300)
                 }
 			},
-			// Sync all UI state from the scooter.
 			scheduleStateSync(delay = 500) {
 				if (this.syncTimer) {
 					clearTimeout(this.syncTimer)
@@ -503,13 +540,11 @@
 				this.writeCharacteristics = writable
 				this.notifyCharacteristics = notifiable
 				
-				// Prefer the captured FE95 characteristic when present.
 				let targetCharacteristic = writable.find((item) => {
 					return this.normalizeUuid(item.serviceId) === this.normalizeUuid(this.targetServiceId) &&
 						this.normalizeUuid(item.characteristicId) === this.normalizeUuid(this.targetCharacteristicId)
 				})
 				
-				// Fall back to the Nordic UART write characteristic used by DownG/Ninebot.
 				if (!targetCharacteristic) {
 					this.log('未找到 FE95 写入通道，正在寻找 Nordic 6e40 通道...')
 					targetCharacteristic = writable.find((item) => {
@@ -517,7 +552,6 @@
 					})
 				}
 				
-				// Last resort: keep the first writable characteristic so the page remains usable.
 				if (!targetCharacteristic && writable.length > 0) {
 					this.log('警告：未找到目标写入特征，回退到第一个可写特征')
 					targetCharacteristic = writable[0]
@@ -529,19 +563,19 @@
 				} : null
 				
 				this.log(`发现 ${writable.length} 个可写特征, ${notifiable.length} 个通知特征`)
-				if (this.selectedCharacteristic) {
-					this.log(`已默认绑定写入特征: ${this.selectedCharacteristic.characteristicId}`)
-				} else {
-					this.log('没有发现任何可写特征')
-				}
 			},
 			async setupNotifications() {
 				this.configureBleClient()
+
 				const profile = bleClient.applyDiscoveredCharacteristics(this.writeCharacteristics, this.notifyCharacteristics)
+				
 				this.configureBleClient()
+				
 				await bleClient.enableNotifications()
 				this.updateBleModeStatus()
 				this.log('[BLE MODE] profile=' + profile + ', ' + this.bleModeStatus)
+
+				await this.sleep(350)
 
 				const state = getBleState()
 				if (state.isHighVersion && !state.cryptoPaired) {
@@ -565,7 +599,6 @@
 					})
 					return true
 				} catch (err) {
-					this.logError('state sync read failed', err)
 					return false
 				} finally {
 					this.writing = false
@@ -660,7 +693,6 @@
 					await this.sleep(30)
 				}
 				if (this.commandBusy) {
-					this.log(`commandBusy exceeded ${timeoutMs}ms, force released`)
 					this.commandBusy = false
 					this.commandBusySince = 0
 				}
@@ -717,13 +749,10 @@
 				}
 				return bytes
 			},
-
-			// Parse scooter state packets decoded by the shared BLE client.
 			parseReceivedData(hexStr) {
 				if (!hexStr) return
 				const bytes = hexStr.split(' ').map((item) => parseInt(item, 16))
 
-				// 55 AA packet: header, length, direction, rw, attr, payload, checksum.
 				if (bytes.length > 6 && bytes[0] === 0x55 && bytes[1] === 0xAA) {
 					const direction = bytes[3]
 					const rw = bytes[4]
@@ -732,7 +761,6 @@
 					if (rw === 0x01 && this.isStateResponseDirection(direction)) {
 						if (this.syncedStateAttrs) this.syncedStateAttrs.add(attr)
 						if (this.isPendingStateAttr(attr)) {
-							this.log('ignore stale state packet: 0x' + attr.toString(16))
 							return
 						}
 
@@ -763,13 +791,12 @@
 					}
 				}
 			},
-						isStateResponseDirection(direction) {
+			isStateResponseDirection(direction) {
 				return [0x20, 0x21, 0x22, 0x23, 0x25].includes(direction)
 			},
 			buildCommandHex(rw, attr, payload = []) {
 				return bytesToHex(buildLegacy55aa(0x20, rw, attr, payload))
 			},
-
 			markPendingStateAttrs(attrs, durationMs = 2600) {
 				const list = Array.isArray(attrs) ? attrs : [attrs]
 				list.forEach((attr) => this.markPendingStateAttr(attr, durationMs))
@@ -781,6 +808,7 @@
 				})
 			},
 			async sendSettingCommands(commands) {
+				// 🛠️ 修复：高版本发送具体指令时，必须在 switch 之前同步好加密环境，防止其误切写入通道
 				this.switchCharacteristicToNordic()
 				for (const item of commands) {
 					const command = typeof item === 'string' ? { hex: item } : item
@@ -815,7 +843,6 @@
 					{ syncDelayMs: options.syncDelayMs == null ? pendingMs + 300 : options.syncDelayMs }
 				)
 			},
-
 			async toggleLock(e) {
 				const isOn = !!e.detail.value
 				if (!this.canWrite) return
@@ -831,7 +858,6 @@
 					{ pendingMs: 4200, syncDelayMs: 4600 }
 				)
 			},
-
 			async toggleCruiseControl(e) {
 				const isOn = !!e.detail.value
 				if (!this.canWrite) return
@@ -902,25 +928,20 @@
 			},
 			fillValueOld() {
 				this.writeHex = LOCK_VALUE_OLD
-				this.log('filled old lock packet')
 			},
 			fillValue1() {
 				this.writeHex = TEST_VALUE_1
-				this.log('filled test packet 1')
 			},
 			fillValue2() {
 				this.writeHex = TEST_VALUE_2
-				this.log('filled test packet 2')
 			},
 			fillValueNew() {
 				this.writeHex = TEST_VALUE_NEW
-				this.log('filled latest test packet')
 			},
 			fillValueXiaomi() {
 				this.writeHex = TEST_VALUE_XIAOMI
-				this.log('filled Xiaomi test packet')
 			},
-						buildNinebotPacket(dest, src, cmd, reg, payloadArr) {
+			buildNinebotPacket(dest, src, cmd, reg, payloadArr) {
 				const len = 2 + payloadArr.length
 				let sum = len + dest + src + cmd + reg
 				for (let i = 0; i < payloadArr.length; i++) {
@@ -934,6 +955,12 @@
 				return packet.map(v => v.toString(16).padStart(2, '0').toUpperCase()).join(' ')
 			},
 			switchCharacteristicToNordic() {
+				const state = getBleState()
+				if (state.isHighVersion || this.bleMode === 'crypto') {
+					this.configureBleClient()
+					return
+				}
+				
 				this.targetServiceId = UART_SERVICE_ID
 				this.targetCharacteristicId = UART_TX_CHARACTERISTIC_ID
 				let found = false
@@ -942,14 +969,7 @@
 					if (targetChar) {
 						this.selectedCharacteristic = targetChar
 						this.configureBleClient()
-						found = true
-						this.log(`[调试] 已切换到 Nordic UART 特征: ${targetChar.characteristicId}`)
-						console.log('[DownG 调试] 底层发送特征已切到 Nordic UART', targetChar)
 					}
-				}
-				if (!found) {
-					this.log(`[调试-警告] 未找到 Nordic UART 写入特征，现有特征：${this.writeCharacteristics.map(c=>c.characteristicId).join(', ')}`)
-					console.error('[DownG 调试] 没有发现 Nordic UART')
 				}
 			},
 			async quickPowerOn() {
@@ -998,12 +1018,10 @@
 </script>
 
 <style>
-	/* Force light theme for this page. */
 	page {
 		background-color: #f0f2f5 !important;
 		color-scheme: light !important;
 	}
-
 	.page {
 		min-height: 100vh;
 		padding: 30rpx;
@@ -1011,7 +1029,6 @@
 		box-sizing: border-box;
 		font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, 'PingFang SC', 'Microsoft YaHei', sans-serif;
 	}
-
 	.card {
 		margin-bottom: 30rpx;
 		padding: 36rpx;
@@ -1019,7 +1036,6 @@
 		background-color: #ffffff !important;
 		box-shadow: 0 10rpx 30rpx rgba(0, 0, 0, 0.05);
 	}
-
 	.title {
 		display: block;
 		margin-bottom: 20rpx;
@@ -1027,14 +1043,12 @@
 		font-weight: 800;
 		color: #1a1a2e !important;
 	}
-
 	.tip {
 		display: block;
 		font-size: 26rpx;
 		line-height: 1.8;
 		color: #64748b;
 	}
-
 	.status {
 		display: inline-block;
 		margin-top: 10rpx;
@@ -1045,7 +1059,6 @@
 		color: #4f46e5;
 		font-weight: 600;
 	}
-
 	.section-title {
 		display: block;
 		margin-bottom: 16rpx;
@@ -1053,7 +1066,6 @@
 		font-weight: 700;
 		color: #1e293b;
 	}
-
 	.btn {
 		display: flex;
 		align-items: center;
@@ -1069,35 +1081,29 @@
 		box-shadow: 0 4rpx 6rpx rgba(0, 0, 0, 0.02);
 		transition: all 0.2s ease;
 	}
-
 	.btn::after {
 		border: none;
 	}
-
 	.btn:active {
 		transform: scale(0.98);
 		opacity: 0.9;
 	}
-	
 	.btn[disabled] {
 		opacity: 0.5;
 		filter: grayscale(0.5);
 	}
-
 	.btn.primary {
 		background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);
 		color: #ffffff;
 		border: none;
 		box-shadow: 0 8rpx 16rpx rgba(79, 70, 229, 0.3);
 	}
-
 	.btn.danger {
 		margin-bottom: 0;
 		background: #fee2e2;
 		color: #dc2626;
 		border: none;
 	}
-	
 	.btn.warning {
 		margin-bottom: 0;
 		background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
@@ -1105,7 +1111,6 @@
 		border: none;
 		box-shadow: 0 8rpx 16rpx rgba(245, 158, 11, 0.3);
 	}
-
 	.setting-item {
 		display: flex;
 		justify-content: space-between;
@@ -1113,28 +1118,23 @@
 		padding: 24rpx 0;
 		border-bottom: 1px solid #f1f5f9;
 	}
-
 	.setting-item:last-child {
 		border-bottom: none;
 		padding-bottom: 0;
 	}
-
 	.setting-label {
 		font-size: 30rpx;
 		color: #334155;
 		font-weight: 500;
 	}
-
 	.setting-item-slider {
 		padding: 28rpx 0;
 		border-bottom: 1px solid #f1f5f9;
 	}
-
 	.setting-item-slider:last-child {
 		border-bottom: none;
 		padding-bottom: 0;
 	}
-
 	.kers-value {
 		font-size: 28rpx;
 		color: #10b981;
@@ -1143,13 +1143,11 @@
 		background: #d1fae5;
 		border-radius: 8rpx;
 	}
-
 	.mode-row {
 		display: flex;
 		gap: 12rpx;
 		margin-top: 18rpx;
 	}
-
 	.mode-btn {
 		flex: 1;
 		height: 72rpx;
@@ -1161,13 +1159,11 @@
 		color: #334155;
 		border: 1px solid #cbd5e1;
 	}
-
 	.mode-btn.active {
 		background: #111827;
 		color: #ffffff;
 		border-color: #111827;
 	}
-
 	.logs {
 		height: 400rpx;
 		margin-top: 20rpx;
@@ -1177,7 +1173,6 @@
 		box-sizing: border-box;
 		box-shadow: inset 0 4rpx 8rpx rgba(0, 0, 0, 0.2);
 	}
-
 	.log {
 		display: block;
 		margin-bottom: 12rpx;
