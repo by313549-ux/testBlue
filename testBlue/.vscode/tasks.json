@@ -1,0 +1,53 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "Run test GH",
+			"type": "shell",
+			"command": "python D:\\project\\client\\testBlue\\temp_repos\\test_gh.py",
+			"isBackground": false
+		},
+		{
+			"label": "Scrape GH",
+			"type": "shell",
+			"command": "python D:\\project\\client\\testBlue\\temp_repos\\scrape_gh.py",
+			"isBackground": false
+		},
+		{
+			"label": "Find tool",
+			"type": "shell",
+			"command": "python D:\\project\\client\\testBlue\\temp_repos\\find_tool.py",
+			"isBackground": false
+		},
+		{
+			"label": "Find tool",
+			"type": "shell",
+			"command": "python D:\\project\\client\\testBlue\\temp_repos\\find_tool.py",
+			"isBackground": false
+		},
+		{
+			"label": "Find tool",
+			"type": "shell",
+			"command": "python D:\\project\\client\\testBlue\\temp_repos\\find_tool.py",
+			"isBackground": false
+		},
+		{
+			"label": "Find tool",
+			"type": "shell",
+			"command": "python D:\\project\\client\\testBlue\\temp_repos\\find_tool.py",
+			"isBackground": false
+		},
+		{
+			"label": "Download builder",
+			"type": "shell",
+			"command": "python D:\\project\\client\\testBlue\\temp_repos\\builder.py",
+			"isBackground": false
+		},
+		{
+			"label": "Search builder",
+			"type": "shell",
+			"command": "powershell -c \"Get-ChildItem -Recurse D:\\project\\client\\testBlue\\temp_repos\\builder | Select-String -Pattern 'serial' -Context 3,3\"",
+			"isBackground": false
+		}
+	]
+}
